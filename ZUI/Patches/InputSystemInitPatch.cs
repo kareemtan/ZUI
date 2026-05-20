@@ -1,21 +1,21 @@
 ﻿using HarmonyLib;
 using ProjectM;
-using Unity.Entities;
 using Unity.Collections;
+using Unity.Entities;
 
 namespace ZUI.Patches
 {
     /// <summary>
-    /// Patches ClientBootstrapSystem.OnUpdate to momentarily block all game inputs during ZUI interactions.
-    /// Only blocks when explicitly triggered by ZUIInputBlocker.BlockMomentarily().
+    /// Patches ClientBootstrapSystem.OnUpdate to block all game inputs during active ZUI interactions.
+    /// Only mutates ECS input-blocking components when the block state changes.
     /// </summary>
     [HarmonyPatch(typeof(ClientBootstrapSystem), nameof(ClientBootstrapSystem.OnUpdate))]
     public static class InputSystemUpdatePatch
     {
         private static bool _previousBlockState = false;
 
-        [HarmonyPostfix]
-        public static void Postfix(ClientBootstrapSystem __instance)
+        [HarmonyPrefix]
+        public static void Prefix(ClientBootstrapSystem __instance)
         {
             try
             {
@@ -28,7 +28,6 @@ namespace ZUI.Patches
                 }
 
                 UnityEngine.Debug.Log($"[ZUI] Block state changed: {_previousBlockState} -> {shouldBlock}");
-                _previousBlockState = shouldBlock;
 
                 var entityManager = __instance.EntityManager;
                 var playerQuery = entityManager.CreateEntityQuery(
@@ -48,38 +47,29 @@ namespace ZUI.Patches
                 {
                     if (shouldBlock)
                     {
-                        // BLOCK: Add components
+                        // BLOCK: Add only the input-specific component. Do not add
+                        // Unity.Entities.Disabled, because disabled entities drop out of
+                        // this query and can be impossible to restore from this patch.
                         if (!entityManager.HasComponent<InputActionsDisabled>(playerEntity))
                         {
                             entityManager.AddComponentData(playerEntity, new InputActionsDisabled());
                             UnityEngine.Debug.Log("[ZUI] Added InputActionsDisabled");
                         }
-
-                        if (!entityManager.HasComponent<Disabled>(playerEntity))
-                        {
-                            entityManager.AddComponent<Disabled>(playerEntity);
-                            UnityEngine.Debug.Log("[ZUI] Added Disabled");
-                        }
                     }
                     else
                     {
-                        // UNBLOCK: Remove components
+                        // UNBLOCK: Remove only the component this patch owns.
                         if (entityManager.HasComponent<InputActionsDisabled>(playerEntity))
                         {
                             entityManager.RemoveComponent<InputActionsDisabled>(playerEntity);
                             UnityEngine.Debug.Log("[ZUI] Removed InputActionsDisabled");
-                        }
-
-                        if (entityManager.HasComponent<Disabled>(playerEntity))
-                        {
-                            entityManager.RemoveComponent<Disabled>(playerEntity);
-                            UnityEngine.Debug.Log("[ZUI] Removed Disabled");
                         }
                     }
                 }
 
                 playerEntities.Dispose();
                 playerQuery.Dispose();
+                _previousBlockState = shouldBlock;
             }
             catch (System.Exception ex)
             {

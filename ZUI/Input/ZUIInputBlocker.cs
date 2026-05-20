@@ -14,6 +14,8 @@ namespace ZUI.InputBlocking
     public static class ZUIInputBlocker
     {
         private static bool _shouldBlock = false;
+        private static bool _momentaryBlock = false;
+        private static bool _interactionBlock = false;
         private static bool _isInitialized = false;
         private static Coroutine _unblockCoroutine;
 
@@ -31,6 +33,8 @@ namespace ZUI.InputBlocking
             if (_isInitialized) return;
 
             _shouldBlock = false;
+            _momentaryBlock = false;
+            _interactionBlock = false;
             _isInitialized = true;
             UnityEngine.Debug.Log("[ZUI] InputBlocker initialized - starting UNBLOCKED");
         }
@@ -47,7 +51,8 @@ namespace ZUI.InputBlocking
                 Initialize();
             }
 
-            _shouldBlock = true;
+            _momentaryBlock = true;
+            RefreshShouldBlock();
             UnityEngine.Debug.Log($"[ZUI] Momentary input block START ({duration}s)");
 
             // Cancel any existing unblock coroutine
@@ -61,19 +66,48 @@ namespace ZUI.InputBlocking
         }
 
         /// <summary>
+        /// Keeps game inputs blocked while the pointer or keyboard focus belongs to ZUI.
+        /// </summary>
+        public static void SetInteractionBlocking(bool block)
+        {
+            if (!_isInitialized)
+            {
+                if (!block)
+                {
+                    return;
+                }
+
+                Initialize();
+            }
+
+            if (_interactionBlock == block)
+            {
+                return;
+            }
+
+            _interactionBlock = block;
+            RefreshShouldBlock();
+        }
+
+        /// <summary>
         /// Immediately restores game inputs.
         /// </summary>
         public static void UnblockImmediately()
         {
+            bool wasBlocking = _shouldBlock || _momentaryBlock || _interactionBlock || _unblockCoroutine != null;
+
             if (_unblockCoroutine != null)
             {
                 Plugin.CoreUpdateBehavior.StopCoroutine(_unblockCoroutine);
                 _unblockCoroutine = null;
             }
 
-            if (_shouldBlock)
+            _momentaryBlock = false;
+            _interactionBlock = false;
+            RefreshShouldBlock();
+
+            if (wasBlocking)
             {
-                _shouldBlock = false;
                 UnityEngine.Debug.Log("[ZUI] Input block CLEARED immediately");
             }
         }
@@ -81,8 +115,9 @@ namespace ZUI.InputBlocking
         private static IEnumerator UnblockAfterDelay(float delay)
         {
             yield return new WaitForSeconds(delay);
-            _shouldBlock = false;
+            _momentaryBlock = false;
             _unblockCoroutine = null;
+            RefreshShouldBlock();
             UnityEngine.Debug.Log("[ZUI] Momentary input block END");
         }
 
@@ -97,11 +132,27 @@ namespace ZUI.InputBlocking
                 Initialize();
             }
 
-            if (_shouldBlock != block)
+            if (_unblockCoroutine != null)
             {
-                _shouldBlock = block;
-                UnityEngine.Debug.Log($"[ZUI] Game input blocking: {(block ? "ENABLED" : "disabled")}");
+                Plugin.CoreUpdateBehavior.StopCoroutine(_unblockCoroutine);
+                _unblockCoroutine = null;
             }
+
+            _momentaryBlock = false;
+            _interactionBlock = block;
+            RefreshShouldBlock();
+        }
+
+        private static void RefreshShouldBlock()
+        {
+            bool shouldBlock = _momentaryBlock || _interactionBlock;
+            if (_shouldBlock == shouldBlock)
+            {
+                return;
+            }
+
+            _shouldBlock = shouldBlock;
+            UnityEngine.Debug.Log($"[ZUI] Game input blocking: {(shouldBlock ? "ENABLED" : "disabled")}");
         }
     }
 }

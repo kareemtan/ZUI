@@ -2,10 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ZUI.Behaviors;
+using ZUI.InputBlocking;
 using ZUI.UI.CustomLib;
 using ZUI.UI.UniverseLib.UI.ObjectPool;
 using ZUI.UI.UniverseLib.UI.Panels;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using InputFieldRef = ZUI.UI.UniverseLib.UI.Models.InputFieldRef;
 using UIBehaviourModel = ZUI.UI.UniverseLib.UI.Models.UIBehaviourModel;
 
@@ -106,7 +110,11 @@ public static class UniversalUI
         CoroutineUtility.TickRoutines();
 
         if (!AnyUIShowing || !CanvasRoot)
+        {
+            PanelManager.TrackPointerPress(false, MouseState.ButtonState.Up, MouseState.ButtonState.Up, MouseState.ButtonState.Up);
+            ZUIInputBlocker.SetInteractionBlocking(false);
             return;
+        }
 
         InputManager.Update();
 
@@ -122,6 +130,58 @@ public static class UniversalUI
             UIBase ui = uiBases[i];
             if (ui.Enabled) ui.Update();
         }
+
+        UpdateInputBlocking();
+    }
+
+    private static void UpdateInputBlocking()
+    {
+        bool pointerOverPanel = IsPointerOverAnyPanel(InputManager.Mouse.Position);
+
+        PanelManager.TrackPointerPress(
+            pointerOverPanel,
+            InputManager.Mouse.Button0,
+            InputManager.Mouse.Button1,
+            InputManager.Mouse.Button2);
+
+        bool shouldBlock =
+            pointerOverPanel ||
+            PanelManager.HasActivePanelInteraction ||
+            IsZUIInputFieldFocused();
+
+        ZUIInputBlocker.SetInteractionBlocking(shouldBlock);
+    }
+
+    private static bool IsPointerOverAnyPanel(Vector3 mousePosition)
+    {
+        for (int i = 0; i < uiBases.Count; i++)
+        {
+            UIBase ui = uiBases[i];
+            if (ui.Enabled && ui.Panels.ContainsMousePosition(mousePosition))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsZUIInputFieldFocused()
+    {
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem == null || !CanvasRoot)
+        {
+            return false;
+        }
+
+        GameObject selectedObject = eventSystem.currentSelectedGameObject;
+        if (selectedObject == null || !selectedObject.transform.IsChildOf(CanvasRoot.transform))
+        {
+            return false;
+        }
+
+        return selectedObject.GetComponentInParent<TMP_InputField>() != null ||
+               selectedObject.GetComponentInParent<InputField>() != null;
     }
 
     // UI Construction
@@ -139,4 +199,3 @@ public static class UniversalUI
         CanvasRoot.SetActive(true);
     }
 }
-
