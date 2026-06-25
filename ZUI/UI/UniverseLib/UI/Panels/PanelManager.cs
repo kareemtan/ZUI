@@ -34,6 +34,13 @@ public class PanelManager
     protected internal static bool focusHandledThisFrame;
     protected internal static bool draggerHandledThisFrame;
     protected internal static bool wasAnyDragging;
+    private static bool pointerDownStartedOverPanel;
+
+    public static bool HasActivePanelInteraction =>
+        pointerDownStartedOverPanel ||
+        wasAnyDragging ||
+        Resizing ||
+        ResizePrompting;
 
     /// <summary>Force any current Resizing to immediately end.</summary>
     public static void ForceEndResize()
@@ -50,6 +57,34 @@ public class PanelManager
         {
             instance.WasDragging = false;
             instance.WasResizing = false;
+        }
+
+        pointerDownStartedOverPanel = false;
+    }
+
+    public static void TrackPointerPress(
+        bool pointerOverPanel,
+        MouseState.ButtonState button0,
+        MouseState.ButtonState button1,
+        MouseState.ButtonState button2)
+    {
+        bool clicked =
+            button0.HasFlag(MouseState.ButtonState.Clicked) ||
+            button1.HasFlag(MouseState.ButtonState.Clicked) ||
+            button2.HasFlag(MouseState.ButtonState.Clicked);
+
+        bool down =
+            button0.HasFlag(MouseState.ButtonState.Down) ||
+            button1.HasFlag(MouseState.ButtonState.Down) ||
+            button2.HasFlag(MouseState.ButtonState.Down);
+
+        if (clicked && pointerOverPanel)
+        {
+            pointerDownStartedOverPanel = true;
+        }
+        else if (!down)
+        {
+            pointerDownStartedOverPanel = false;
         }
     }
 
@@ -180,6 +215,36 @@ public class PanelManager
 
         if (!draggerHandledThisFrame)
             UpdateDraggers();
+    }
+
+    public bool ContainsMousePosition(Vector3 mousePosition)
+    {
+        if (!Owner.Enabled || !MouseInTargetDisplay)
+        {
+            return false;
+        }
+
+        for (int i = panelInstances.Count - 1; i >= 0; i--)
+        {
+            IPanelBase panel = panelInstances[i];
+            if (!panel.Enabled || !panel.UIRoot.activeInHierarchy)
+            {
+                continue;
+            }
+
+            Vector3 panelPosition = panel.Rect.InverseTransformPoint(mousePosition);
+            if (panel.Rect.rect.Contains(panelPosition))
+            {
+                return true;
+            }
+
+            if (panel.Dragger.ContainsResizeHandle(mousePosition))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected virtual void UpdateFocus()

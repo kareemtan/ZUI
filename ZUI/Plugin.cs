@@ -5,6 +5,7 @@ using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using ZUI.API;
 using ZUI.Config;
+using ZUI.InputBlocking;
 using ZUI.Patches;
 using ZUI.Services;
 using ZUI.UI;
@@ -61,6 +62,7 @@ namespace ZUI
         private static Harmony _harmonyInitPatch;
         private static Harmony _harmonyCanvasPatch;
         private static Harmony _harmonyMenuPatch;
+        private static Harmony _harmonyInputPatch;
         internal static Harmony HarmonyVersionStringPatch;
         private static FrameTimer _uiInitializedTimer;
 
@@ -99,6 +101,7 @@ namespace ZUI
             UIManager = new BCUIManager();
             CoreUpdateBehavior = new CoreUpdateBehavior();
             CoreUpdateBehavior.Setup();
+            ZUIInputBlocker.Initialize();
 
             IsInitialized = true;
 
@@ -109,6 +112,7 @@ namespace ZUI
             HarmonyVersionStringPatch = Harmony.CreateAndPatchAll(typeof(VersionStringPatch));
             _harmonyChatPatch = Harmony.CreateAndPatchAll(typeof(ClientChatPatch));
             _harmonyInitPatch = Harmony.CreateAndPatchAll(typeof(InitializationPatch));
+            _harmonyInputPatch = Harmony.CreateAndPatchAll(typeof(InputSystemUpdatePatch));
 
             Log.LogInfo($"Plugin {PluginInfo.PLUGIN_GUID} version {PluginInfo.PLUGIN_VERSION} is loaded!");
 
@@ -120,9 +124,11 @@ namespace ZUI
             _harmonyBootPatch.UnpatchSelf();
             _harmonyCanvasPatch.UnpatchSelf();
             _harmonyMenuPatch.UnpatchSelf();
+            _harmonyInputPatch?.UnpatchSelf();
             HarmonyVersionStringPatch.UnpatchSelf();
             _harmonyChatPatch.UnpatchSelf();
             _harmonyInitPatch.UnpatchSelf();
+            ZUIInputBlocker.UnblockImmediately();
             return true;
         }
 

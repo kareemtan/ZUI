@@ -139,6 +139,17 @@ public class PanelDragger
             UpdateHoverImagePos();
     }
 
+    public bool ContainsResizeHandle(Vector3 rawMousePos)
+    {
+        if (UIPanel.IsPinned || AllowResize == ResizeTypes.None)
+        {
+            return false;
+        }
+
+        Vector3 resizePos = Rect.InverseTransformPoint(rawMousePos);
+        return GetResizeType(resizePos) != ResizeTypes.None;
+    }
+
     #region DRAGGING
 
     public virtual void OnBeginDrag()
